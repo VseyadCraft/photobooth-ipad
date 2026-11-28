@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Photo Booth" />
+  <meta name="theme-color" content="#ececec" />
+  <title>Photo Booth</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-window">
+    <!-- Top macOS Photo Booth Titlebar -->
+    <header class="titlebar" aria-label="Заголовок окна">
+      <div class="traffic-lights" role="group" aria-label="Управление окном">
+        <button id="tl-close" class="tl tl-red" type="button" title="Закрыть экран эффектов / окно" aria-label="Закрыть"></button>
+        <button id="tl-min" class="tl tl-yellow" type="button" title="Компактный режим панели" aria-label="Компактный режим"></button>
+        <button id="tl-zoom" class="tl tl-green" type="button" title="На весь экран" aria-label="Полноэкранный режим"></button>
+      </div>
+
+      <div class="titlebar-title">Photo Booth</div>
+
+      <div class="titlebar-actions">
+        <button id="btn-timer" class="tb-icon-btn is-on" type="button" title="Таймер 3 сек / без задержки" aria-label="Таймер">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="11" r="6.5" />
+            <path d="M10 7.5v3.5l2.2 1.5" />
+            <path d="M8 2.5h4" />
+          </svg>
+          <span id="timer-badge" class="tb-badge">3s</span>
+        </button>
+
+        <button id="btn-mirror" class="tb-icon-btn is-on" type="button" title="Зеркалирование" aria-label="Зеркалировать камеру">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3v14" stroke-dasharray="2 2" />
+            <path d="M7.5 6.5L3.5 10l4 3.5V6.5z" fill="currentColor" stroke="none" />
+            <path d="M12.5 6.5L16.5 10l-4 3.5V6.5z" />
+          </svg>
+        </button>
+
+        <button id="btn-flip" class="tb-icon-btn" type="button" title="Переключить камеру" aria-label="Сменить камеру">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 8.5A6.5 6.5 0 0 1 15 5.3" />
+            <path d="M15.5 3v3h-3" />
+            <path d="M16.5 11.5A6.5 6.5 0 0 1 5 14.7" />
+            <path d="M4.5 17v-3h3" />
+          </svg>
+        </button>
+
+        <button id="btn-help" class="tb-icon-btn" type="button" title="Как закрепить поверх рабочего стола на iPad" aria-label="Справка для iPad">
+          <span class="tb-q">?</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Camera Viewport -->
+    <main class="stage-wrap">
+      <!-- Keep video alive in render tree with 1px size so iOS WebKit never suspends decoding -->
+      <video id="camera-video" playsinline autoplay muted></video>
+      <canvas id="stage-canvas"></canvas>
+
+      <div id="status-pill" class="status-pill" role="status" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="status-text">Загрузка трекинга лиц…</span>
+      </div>
+
+      <div id="rec-pill" class="rec-pill hidden" aria-live="polite">
+        <span class="rec-dot"></span>
+        <span id="rec-time">00:00</span>
+      </div>
+
+      <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="assertive">
+        <span id="countdown-num">3</span>
+      </div>
+
+      <div id="flash-overlay" class="flash-overlay" aria-hidden="true"></div>
+
+      <!-- Floating macOS Filmstrip Tray -->
+      <div id="filmstrip" class="filmstrip hidden" role="list" aria-label="Снятые фото и видео"></div>
+
+      <!-- Camera Permission / Fallback Overlay -->
+      <div id="camera-overlay" class="camera-overlay hidden">
+        <div class="camera-card">
+          <div class="camera-card-icon" aria-hidden="true">📷</div>
+          <h2 id="camera-overlay-title">Нужен доступ к камере</h2>
+          <p id="camera-overlay-desc">
+            Разрешите использование камеры в Safari, чтобы работал фильтр «Love Struck».
+            На iPad камера доступна по HTTPS или на <code>localhost</code>.
+          </p>
+          <div class="camera-card-actions">
+            <button id="btn-retry-cam" class="mac-btn mac-btn-primary" type="button">Включить камеру</button>
+            <button id="btn-demo-mode" class="mac-btn" type="button">Демо-режим</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom macOS Photo Booth Toolbar -->
+    <footer class="toolbar" aria-label="Панель съёмки">
+      <div class="toolbar-left">
+        <div id="mode-switch" class="segmented" role="radiogroup" aria-label="Режим съёмки">
+          <button class="seg-btn" data-mode="4up" type="button" role="radio" aria-checked="false" title="4 фото подряд">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+              <rect x="2.5" y="2.5" width="5.5" height="5.5" rx="0.9" />
+              <rect x="10" y="2.5" width="5.5" height="5.5" rx="0.9" />
+              <rect x="2.5" y="10" width="5.5" height="5.5" rx="0.9" />
+              <rect x="10" y="10" width="5.5" height="5.5" rx="0.9" />
+            </svg>
+          </button>
+          <button class="seg-btn is-active" data-mode="photo" type="button" role="radio" aria-checked="true" title="Одно фото">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+              <rect x="3.5" y="2.5" width="11" height="13" rx="1.4" />
+              <circle cx="9" cy="7.4" r="2" />
+              <path d="M5.7 13.3c.7-1.7 2-2.5 3.3-2.5s2.6.8 3.3 2.5" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button class="seg-btn" data-mode="video" type="button" role="radio" aria-checked="false" title="Запись видео">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.2" y="4.7" width="9.3" height="8.6" rx="1.5" />
+              <path d="M11.5 7.4l4.3-2.3v7.8l-4.3-2.3z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbar-center">
+        <button id="shutter-btn" class="shutter-btn" type="button" aria-label="Сделать снимок">
+          <svg class="shutter-icon-cam" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M9.2 4.5a1.5 1.5 0 0 0-1.2.6L6.9 6.6H4.5A2.5 2.5 0 0 0 2 9.1v8.4A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5V9.1a2.5 2.5 0 0 0-2.5-2.5h-2.4L16 5.1a1.5 1.5 0 0 0-1.2-.6H9.2zm2.8 4.4a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4zm0 1.8a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z" />
+          </svg>
+          <span class="shutter-icon-stop" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <button id="effects-btn" class="effects-btn" type="button" aria-pressed="false">Effects</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Capture Preview Modal -->
+  <div id="preview-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Просмотр снимка">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog preview-dialog">
+      <div class="modal-header">
+        <span id="preview-title" class="modal-title">Снимок</span>
+        <button id="preview-close-x" class="modal-x" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="preview-media-wrap">
+        <img id="preview-img" class="hidden" alt="Снимок Photo Booth" />
+        <video id="preview-video" class="hidden" controls playsinline loop></video>
+      </div>
+      <p class="preview-hint">На iPad можно также зажать фото пальцем и выбрать «Сохранить в Фото».</p>
+      <div class="modal-footer">
+        <button id="btn-delete-capture" class="mac-btn mac-btn-danger" type="button">Удалить</button>
+        <div class="modal-footer-right">
+          <button id="btn-close-preview" class="mac-btn" type="button">Закрыть</button>
+          <button id="btn-share-capture" class="mac-btn mac-btn-primary" type="button">Сохранить / Поделиться</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- iPad Windowed Setup Guide Modal -->
+  <div id="help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Установка в отдельное окно на iPad">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog help-dialog">
+      <div class="modal-header">
+        <span class="modal-title">Photo Booth на рабочем столе iPad</span>
+        <button id="help-close-x" class="modal-x" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="help-body">
+        <ol class="help-steps">
+          <li>
+            <strong>Уберите интерфейс браузера:</strong> откройте сайт в <strong>Safari</strong> → нажмите кнопку <strong>Поделиться</strong> (квадрат со стрелкой вверх) → <strong>«На экран «Домой»»</strong> → включите переключатель <strong>«Открывать как веб-приложение»</strong> и нажмите <strong>Добавить</strong>.
+          </li>
+          <li>
+            <strong>Откройте маленьким окошком поверх обоев:</strong> в Настройках iPad откройте <strong>«Многозадачность и жесты»</strong> и выберите <strong>«Приложения в окнах»</strong> (Windowed Apps) или <strong>«Постановщик»</strong> (Stage Manager).
+          </li>
+          <li>
+            <strong>Настройте размер как на MacBook:</strong> запустите иконку <em>Photo Booth</em> с рабочего стола и потяните за угол окна (или нижний правый маркер) — оно сожмётся в компактное плавающее окошко прямо поверх ваших обоев.
+          </li>
+        </ol>
+        <p class="help-note">
+          Важно: камера на iPad работает только при открытии по защищённому адресу <code>https://…</code> (не как локальный файл и не внутри встроенного просмотра Gemini).
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-close-help" class="mac-btn mac-btn-primary" type="button">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

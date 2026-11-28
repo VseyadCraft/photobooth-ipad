@@ -1,0 +1,13 @@
+.DS_Store
+*.bak
+.env
+node_modules/
+__pycache__/
+venv/
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.ogv
+token.json
+client_secrets.json
