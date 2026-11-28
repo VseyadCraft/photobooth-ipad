@@ -1,4 +1,4 @@
-const CACHE_NAME = "photobooth-v1";
+const CACHE_NAME = "photobooth-v2";
 
 const PRECACHE_URLS = [
   "./",
@@ -52,19 +52,37 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for app shell & vendored MediaPipe assets
+  const isImmutableAsset =
+    url.pathname.includes("/vendor/mediapipe/") ||
+    url.pathname.includes("/icons/");
+
+  if (isImmutableAsset) {
+    // Cache-first for heavy vendored MediaPipe binaries and icons
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.status === 200 && res.type === "basic") {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first with cache fallback for app shell so updates apply immediately
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.status === 200 && res.type === "basic") {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });

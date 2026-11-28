@@ -1,10 +1,9 @@
 /**
  * Love Struck & Dizzy heart/star crown particle engine with 1-Euro temporal smoothing.
- * Renders glossy hot-pink foreground hearts and soft dreamy bokeh back-orbit hearts
+ * Renders soft translucent candy-pink blooming crown hearts (appear -> float -> expand -> dissolve)
  * without relying on Canvas2D `ctx.filter` (for 60 FPS compatibility across all iPadOS versions).
  */
 
-const HEART_SIZE_PATTERN = [1.05, 0.62, 0.84, 1.12, 0.78, 0.66, 0.92];
 const STAR_SIZE_PATTERN = [1.0, 0.68, 0.9, 1.08, 0.74, 0.86];
 
 function createCanvas(w, h) {
@@ -14,28 +13,39 @@ function createCanvas(w, h) {
   return c;
 }
 
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function hashFloat(a, b, c) {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+  h = ((h ^ (h >>> 13)) * 1274126177) | 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
 /**
- * Plump macOS Photo Booth heart vector path centered around (cx, cy).
+ * Gracefully rounded plump heart silhouette (width/height ~ 1.05, ~22% upper cleft).
  */
 function traceHeartPath(ctx, cx, cy, width, height) {
   const hw = width * 0.5;
   const hh = height * 0.5;
-  const topDipY = cy - hh * 0.44;
-  const bottomY = cy + hh * 0.96;
+  const topDipY = cy - hh * 0.48;
+  const bottomY = cy + hh * 0.94;
 
   ctx.beginPath();
   ctx.moveTo(cx, bottomY);
   ctx.bezierCurveTo(
-    cx - hw * 0.45,
+    cx - hw * 0.42,
     cy + hh * 0.54,
     cx - hw * 1.02,
     cy + hh * 0.14,
-    cx - hw * 1.0,
-    cy - hh * 0.28
+    cx - hw * 0.98,
+    cy - hh * 0.30
   );
   ctx.bezierCurveTo(
-    cx - hw * 0.98,
-    cy - hh * 0.94,
+    cx - hw * 0.94,
+    cy - hh * 0.96,
     cx - hw * 0.18,
     cy - hh * 0.98,
     cx,
@@ -44,15 +54,15 @@ function traceHeartPath(ctx, cx, cy, width, height) {
   ctx.bezierCurveTo(
     cx + hw * 0.18,
     cy - hh * 0.98,
+    cx + hw * 0.94,
+    cy - hh * 0.96,
     cx + hw * 0.98,
-    cy - hh * 0.94,
-    cx + hw * 1.0,
-    cy - hh * 0.28
+    cy - hh * 0.30
   );
   ctx.bezierCurveTo(
     cx + hw * 1.02,
     cy + hh * 0.14,
-    cx + hw * 0.45,
+    cx + hw * 0.42,
     cy + hh * 0.54,
     cx,
     bottomY
@@ -77,101 +87,74 @@ function buildSprites() {
   const W = 160;
   const H = 152;
   const cx = W * 0.5;
-  const cy = H * 0.48;
-  const baseW = 112;
-  const baseH = 104;
+  const cy = H * 0.49;
+  const baseW = 114;
+  const baseH = 108;
 
-  // 1. Sharp foreground glossy hot-pink heart (matches Photo Booth largeHeart/mediumHeart)
-  const heartSharp = createCanvas(W, H);
+  // 1. Vivid candy-pink newborn heart (zero dark drop shadow)
+  const heartVivid = createCanvas(W, H);
   {
-    const ctx = heartSharp.getContext("2d");
-    ctx.save();
-    ctx.shadowColor = "rgba(35, 0, 15, 0.28)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 4;
-
+    const ctx = heartVivid.getContext("2d");
     traceHeartPath(ctx, cx, cy, baseW, baseH);
-    const grad = ctx.createLinearGradient(cx, cy - baseH * 0.5, cx, cy + baseH * 0.55);
-    grad.addColorStop(0.0, "#ff4c9c");
-    grad.addColorStop(0.52, "#f2267d");
-    grad.addColorStop(1.0, "#cf1055");
+    const grad = ctx.createLinearGradient(cx, cy - baseH * 0.5, cx, cy + baseH * 0.52);
+    grad.addColorStop(0.0, "#ff4fa3");
+    grad.addColorStop(0.52, "#eb2480");
+    grad.addColorStop(1.0, "#d4176e");
     ctx.fillStyle = grad;
     ctx.fill();
-    ctx.restore();
 
-    // Soft specular sheen on upper lobes
+    // Delicate inner velvet sheen on upper lobes
     ctx.save();
     traceHeartPath(ctx, cx, cy, baseW, baseH);
     ctx.clip();
     const sheen = ctx.createRadialGradient(
-      cx - baseW * 0.18,
-      cy - baseH * 0.26,
+      cx - baseW * 0.16,
+      cy - baseH * 0.24,
       2,
-      cx - baseW * 0.14,
-      cy - baseH * 0.18,
-      baseW * 0.46
+      cx - baseW * 0.12,
+      cy - baseH * 0.16,
+      baseW * 0.48
     );
-    sheen.addColorStop(0.0, "rgba(255, 205, 228, 0.42)");
-    sheen.addColorStop(1.0, "rgba(255, 205, 228, 0.0)");
+    sheen.addColorStop(0.0, "rgba(255, 210, 232, 0.22)");
+    sheen.addColorStop(1.0, "rgba(255, 210, 232, 0.0)");
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
 
-  // 2. Mid-transition softened heart
-  const heartMid = createCanvas(W, H);
+  // 2. Silky translucent rose-pink mature heart (zero dark shadow, delicate 2-pass edge feather)
+  const heartSoft = createCanvas(W, H);
   {
-    const ctx = heartMid.getContext("2d");
-    const passes = [
-      { scale: 1.09, alpha: 0.14, color: "#ff6fb2" },
-      { scale: 1.04, alpha: 0.24, color: "#ff5aa6" },
-      { scale: 1.0, alpha: 0.78, color: null },
-    ];
-    for (const p of passes) {
-      ctx.save();
-      ctx.globalAlpha = p.alpha;
-      traceHeartPath(ctx, cx, cy, baseW * p.scale, baseH * p.scale);
-      if (p.color) {
-        ctx.fillStyle = p.color;
-      } else {
-        const g = ctx.createLinearGradient(cx, cy - baseH * 0.5, cx, cy + baseH * 0.55);
-        g.addColorStop(0.0, "#ff5ca8");
-        g.addColorStop(1.0, "#df1c6a");
-        ctx.fillStyle = g;
-      }
-      ctx.fill();
-      ctx.restore();
-    }
+    const ctx = heartSoft.getContext("2d");
+
+    // Soft outer petal feather
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    traceHeartPath(ctx, cx, cy, baseW * 1.03, baseH * 1.03);
+    ctx.fillStyle = "#ff74b8";
+    ctx.fill();
+    ctx.restore();
+
+    // Clean translucent gradient body
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    traceHeartPath(ctx, cx, cy, baseW, baseH);
+    const grad = ctx.createLinearGradient(cx, cy - baseH * 0.5, cx, cy + baseH * 0.52);
+    grad.addColorStop(0.0, "#ff64b0");
+    grad.addColorStop(0.55, "#ef3c92");
+    grad.addColorStop(1.0, "#df277d");
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
   }
 
-  // 3. Soft dreamy bokeh heart for back half of the head orbit
-  const heartSoftBack = createCanvas(W, H);
-  {
-    const ctx = heartSoftBack.getContext("2d");
-    const layers = [
-      { scale: 1.24, alpha: 0.08, color: "#ff8cc2" },
-      { scale: 1.16, alpha: 0.13, color: "#ff7ab8" },
-      { scale: 1.08, alpha: 0.20, color: "#ff68ad" },
-      { scale: 1.01, alpha: 0.28, color: "#ff5aa6" },
-      { scale: 0.92, alpha: 0.34, color: "#ff489a" },
-    ];
-    for (const layer of layers) {
-      ctx.save();
-      ctx.globalAlpha = layer.alpha;
-      traceHeartPath(ctx, cx, cy, baseW * layer.scale, baseH * layer.scale);
-      ctx.fillStyle = layer.color;
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  // 4. Glossy golden 5-point stars for Dizzy effect
+  // 3. Glossy golden 5-point stars for Dizzy effect
   const starSharp = createCanvas(W, H);
   {
     const ctx = starSharp.getContext("2d");
     ctx.save();
-    ctx.shadowColor = "rgba(80, 45, 0, 0.32)";
-    ctx.shadowBlur = 9;
+    ctx.shadowColor = "rgba(80, 45, 0, 0.28)";
+    ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 3;
     traceStarPath(ctx, cx, cy, 52, 22);
     const g = ctx.createLinearGradient(cx, cy - 52, cx, cy + 52);
@@ -201,7 +184,7 @@ function buildSprites() {
     }
   }
 
-  return { heartSharp, heartMid, heartSoftBack, starSharp, starSoftBack };
+  return { heartVivid, heartSoft, starSharp, starSoftBack };
 }
 
 let cachedSprites = null;
@@ -266,7 +249,23 @@ class OneEuroFilter {
   }
 }
 
-function createHeartSeeds(count, sizePattern) {
+function createHeartParticles(count = 10) {
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    list.push({
+      index: i,
+      offsetSec: i / count,
+      duration: 2.6 + (i % 4) * 0.28,
+      sizeJitter: 0.88 + ((i * 7) % 5) * 0.065,
+      rotSeed: i * 1.43,
+      swaySeed: i * 2.17,
+      slotSeed: i * 3.11,
+    });
+  }
+  return list;
+}
+
+function createStarSeeds(count, sizePattern) {
   const sprites = [];
   for (let i = 0; i < count; i++) {
     sprites.push({
@@ -300,13 +299,13 @@ class TrackedFace {
     this.fadeAlpha = 0.05;
 
     this.baseAngle = (id % 3) * 0.85;
-    this.hearts = createHeartSeeds(7, HEART_SIZE_PATTERN);
-    this.stars = createHeartSeeds(6, STAR_SIZE_PATTERN);
+    this.timeOffset = (id % 5) * 0.47;
+    this.heartParticles = createHeartParticles(10);
+    this.stars = createStarSeeds(6, STAR_SIZE_PATTERN);
   }
 
   update(obs, nowMs) {
     const timeSec = nowMs * 0.001;
-    // Unwrap roll angle relative to previous sample to avoid +-PI discontinuity
     let deltaRoll = obs.roll - this.rawRoll;
     while (deltaRoll > Math.PI) deltaRoll -= Math.PI * 2;
     while (deltaRoll < -Math.PI) deltaRoll += Math.PI * 2;
@@ -356,7 +355,6 @@ export function extractFacePose(landmarks, coverTransform, isMirrored) {
   );
   const faceWidth = Math.max(templeDist, eyeDist * 1.62);
 
-  // Upward head vector in screen space (y points downward in canvas coordinates)
   const upX = Math.sin(roll);
   const upY = -Math.cos(roll);
 
@@ -385,7 +383,6 @@ export class MultiFaceTracker {
     const usedFaces = new Set();
     const matchedObs = new Set();
 
-    // Greedy nearest-neighbor association within 0.85 * faceWidth
     const pairs = [];
     for (let oi = 0; oi < observations.length; oi++) {
       const obs = observations[oi];
@@ -407,14 +404,12 @@ export class MultiFaceTracker {
       this.faces[pair.fi].update(observations[pair.oi], nowMs);
     }
 
-    // Create new tracks for unmatched observations
     for (let oi = 0; oi < observations.length; oi++) {
       if (matchedObs.has(oi)) continue;
       if (this.faces.length >= this.maxFaces) break;
       this.faces.push(new TrackedFace(this.nextId++, observations[oi], nowMs));
     }
 
-    // Update fade alphas (180ms fade-in, 360ms grace fade-out) and prune stale tracks
     const alive = [];
     for (const face of this.faces) {
       const unseenMs = nowMs - face.lastSeenMs;
@@ -446,63 +441,74 @@ function drawSpriteCentered(ctx, sprite, x, y, size, tilt, alpha) {
 }
 
 /**
- * Renders the authentic macOS Photo Booth Love Struck 3D orbiting pink hearts crown.
+ * Renders the blooming translucent candy-pink heart crown:
+ * small crisp pink hearts spawn along the crown arch, float upward & outward,
+ * expand into large overlapping translucent rose-pink hearts, and smoothly dissolve.
  */
 export function renderLoveStruck(ctx, trackedFaces, timeSec) {
   if (!trackedFaces || trackedFaces.length === 0) return;
-  const { heartSharp, heartMid, heartSoftBack } = getSprites();
+  const { heartVivid, heartSoft } = getSprites();
 
   for (const face of trackedFaces) {
     const fw = face.faceWidth;
-    const rx = fw * 0.66;
-    const ry = fw * 0.16;
     const cosR = Math.cos(face.roll);
     const sinR = Math.sin(face.roll);
+    const count = face.heartParticles.length;
     const items = [];
 
-    for (const h of face.hearts) {
-      const theta = face.baseAngle + timeSec * 0.88 + h.phaseOffset;
-      const depth = Math.sin(theta); // +1 front forehead, -1 back behind crown
-      const xLocal = Math.cos(theta) * rx;
-      const bob = Math.sin(timeSec * 2.1 + h.bobSeed) * (fw * 0.032);
-      const backLift = depth < 0 ? -depth * fw * 0.16 : 0;
-      const yLocal = depth * ry + bob - backLift;
+    for (const p of face.heartParticles) {
+      const elapsed = timeSec + face.timeOffset + p.offsetSec * p.duration;
+      const cycle = Math.floor(elapsed / p.duration);
+      const life = elapsed / p.duration - cycle;
+
+      const baseU = ((p.index + 0.5) / count) * 2 - 1;
+      const shift = (hashFloat(face.id, p.index, cycle) * 2 - 1) * 0.16;
+      const u = Math.max(-1.02, Math.min(1.02, baseU + shift));
+
+      // Parabolic crown arch sitting over the head, drifting gently upward & outward
+      const spawnX = u * fw * 0.78;
+      const spawnY = u * u * fw * 0.36 - fw * 0.08;
+      const xLocal =
+        spawnX +
+        u * fw * 0.14 * life +
+        Math.sin(life * Math.PI * 1.4 + p.swaySeed) * fw * 0.035;
+      const yLocal = spawnY - fw * 0.32 * Math.pow(life, 0.85);
 
       const x = face.crownX + xLocal * cosR - yLocal * sinR;
       const y = face.crownY + xLocal * sinR + yLocal * cosR;
-      const tilt =
-        face.roll +
-        Math.sin(timeSec * 1.85 + h.rotPhase) * 0.2 -
-        Math.cos(theta) * 0.16;
 
-      items.push({ depth, x, y, tilt, h });
+      const pop = smoothstep(0.0, 0.14, life);
+      const size =
+        fw *
+        (0.13 + 0.31 * Math.pow(life, 0.8)) *
+        p.sizeJitter *
+        (0.35 + 0.65 * pop);
+
+      const alpha =
+        (life < 0.14
+          ? pop * 0.92
+          : 0.92 * Math.pow(1 - (life - 0.14) / 0.86, 1.28)) * face.fadeAlpha;
+
+      const tilt =
+        face.roll + u * 0.32 + Math.sin(life * 2.2 + p.rotSeed) * 0.12;
+
+      items.push({ life, x, y, size, alpha, tilt });
     }
 
-    // Painter's sort: back hearts first, front crisp hearts last
-    items.sort((a, b) => a.depth - b.depth);
+    // Painter's sort: large fading pale-pink mature hearts behind, crisp small vivid hearts in front
+    items.sort((a, b) => b.life - a.life);
 
     for (const item of items) {
-      const { depth, x, y, tilt, h } = item;
-      if (depth >= 0) {
-        const size = fw * 0.22 * h.sizeMult * (0.9 + 0.14 * depth);
-        const alpha = (0.88 + 0.12 * depth) * face.fadeAlpha;
-        if (depth < 0.18) {
-          const t = depth / 0.18;
-          drawSpriteCentered(ctx, heartMid, x, y, size, tilt, alpha * (1 - t));
-          drawSpriteCentered(ctx, heartSharp, x, y, size, tilt, alpha * t);
-        } else {
-          drawSpriteCentered(ctx, heartSharp, x, y, size, tilt, alpha);
-        }
+      const { life, x, y, size, alpha, tilt } = item;
+      if (alpha <= 0.01) continue;
+      if (life < 0.25) {
+        drawSpriteCentered(ctx, heartVivid, x, y, size, tilt, alpha);
+      } else if (life > 0.45) {
+        drawSpriteCentered(ctx, heartSoft, x, y, size, tilt, alpha);
       } else {
-        const size = fw * 0.24 * h.sizeMult * (1.02 - 0.16 * depth);
-        const alpha = (0.24 + 0.36 * (1 + depth)) * face.fadeAlpha;
-        if (depth > -0.2) {
-          const t = (depth + 0.2) / 0.2;
-          drawSpriteCentered(ctx, heartSoftBack, x, y, size, tilt, alpha * (1 - t));
-          drawSpriteCentered(ctx, heartMid, x, y, size, tilt, alpha * t);
-        } else {
-          drawSpriteCentered(ctx, heartSoftBack, x, y, size, tilt, alpha);
-        }
+        const t = (life - 0.25) / 0.2;
+        drawSpriteCentered(ctx, heartVivid, x, y, size, tilt, alpha * (1 - t));
+        drawSpriteCentered(ctx, heartSoft, x, y, size, tilt, alpha * t);
       }
     }
   }
@@ -527,7 +533,10 @@ export function renderDizzy(ctx, trackedFaces, timeSec) {
       const theta = face.baseAngle + timeSec * 1.45 + s.phaseOffset;
       const depth = Math.sin(theta);
       const xLocal = Math.cos(theta) * rx;
-      const yLocal = depth * ry - fw * 0.08 + Math.sin(timeSec * 3.1 + s.bobSeed) * (fw * 0.024);
+      const yLocal =
+        depth * ry -
+        fw * 0.08 +
+        Math.sin(timeSec * 3.1 + s.bobSeed) * (fw * 0.024);
 
       const x = face.crownX + xLocal * cosR - yLocal * sinR;
       const y = face.crownY + xLocal * sinR + yLocal * cosR;
@@ -541,8 +550,9 @@ export function renderDizzy(ctx, trackedFaces, timeSec) {
     for (const item of items) {
       const { depth, x, y, tilt, s } = item;
       const sprite = depth >= -0.05 ? starSharp : starSoftBack;
-      const size = fw * 0.20 * s.sizeMult * (0.9 + 0.12 * depth);
-      const alpha = (depth >= 0 ? 0.92 : 0.35 + 0.4 * (1 + depth)) * face.fadeAlpha;
+      const size = fw * 0.2 * s.sizeMult * (0.9 + 0.12 * depth);
+      const alpha =
+        (depth >= 0 ? 0.92 : 0.35 + 0.4 * (1 + depth)) * face.fadeAlpha;
       drawSpriteCentered(ctx, sprite, x, y, size, tilt, alpha);
     }
   }

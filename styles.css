@@ -48,11 +48,12 @@ body {
 /* ===== Top macOS Titlebar ===== */
 .titlebar {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
+  column-gap: 6px;
   flex: 0 0 auto;
-  height: calc(32px + env(safe-area-inset-top));
+  height: calc(34px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 10px 0;
   background: linear-gradient(180deg, var(--chrome-top) 0%, #e7e7e7 100%);
   border-bottom: 1px solid var(--chrome-border);
@@ -62,6 +63,7 @@ body {
 .traffic-lights {
   display: flex;
   align-items: center;
+  justify-self: start;
   gap: 7px;
   padding-left: 2px;
   z-index: 2;
@@ -87,13 +89,19 @@ body {
 .tl-green { background: #28c840; }
 
 .titlebar-title {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  justify-self: center;
+  text-align: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
   letter-spacing: -0.01em;
-  color: #2d2d2d;
+  color: #262626;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   pointer-events: none;
   white-space: nowrap;
 }
@@ -101,6 +109,7 @@ body {
 .titlebar-actions {
   display: flex;
   align-items: center;
+  justify-self: end;
   gap: 4px;
   z-index: 2;
 }
@@ -724,7 +733,7 @@ body {
 /* ===== Small Floating iPad Window Responsive Rules (<440px) ===== */
 @media (max-width: 440px) {
   .titlebar {
-    height: calc(28px + env(safe-area-inset-top));
+    height: calc(30px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 7px 0;
   }
 
@@ -739,6 +748,10 @@ body {
 
   .titlebar-title {
     font-size: 12px;
+  }
+
+  .titlebar-actions {
+    gap: 2px;
   }
 
   .tb-icon-btn {
@@ -787,5 +800,25 @@ body {
   .thumb-item {
     width: 44px;
     height: 33px;
+  }
+}
+
+@media (max-width: 340px) {
+  .traffic-lights {
+    gap: 4px;
+  }
+
+  .tl {
+    width: 9px;
+    height: 9px;
+  }
+
+  .titlebar-title {
+    font-size: 11.5px;
+  }
+
+  .tb-icon-btn {
+    width: 18px;
+    height: 18px;
   }
 }
