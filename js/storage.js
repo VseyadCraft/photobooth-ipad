@@ -45,27 +45,28 @@ export async function listCaptures() {
 }
 
 export async function saveCapture(record) {
+  const db = await openDb();
   try {
-    const db = await openDb();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error || new Error("Capture transaction aborted"));
+
       const store = tx.objectStore(STORE_NAME);
       store.put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      // Keep at most MAX_CAPTURES in the same transaction as the write.
+      const req = store.index("createdAt").openKeyCursor(null, "prev");
+      let count = 0;
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        if (++count > MAX_CAPTURES) store.delete(cursor.primaryKey);
+        cursor.continue();
+      };
     });
-
-    // Trim oldest items beyond MAX_CAPTURES
-    const all = await listCaptures();
-    if (all.length > MAX_CAPTURES) {
-      const toRemove = all.slice(0, all.length - MAX_CAPTURES);
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      for (const item of toRemove) {
-        store.delete(item.id);
-      }
-    }
-  } catch (_) {}
+  } finally {
+    db.close();
+  }
 }
 
 export async function deleteCapture(id) {

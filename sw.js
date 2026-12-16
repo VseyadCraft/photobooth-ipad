@@ -1,4 +1,5 @@
-const CACHE_NAME = "photobooth-v2";
+const CACHE_PREFIX = `photobooth:${self.registration.scope}:`;
+const CACHE_NAME = CACHE_PREFIX + "v3";
 
 const PRECACHE_URLS = [
   "./",
@@ -38,7 +39,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
@@ -50,7 +51,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (!url.href.startsWith(self.registration.scope)) return;
 
   const isImmutableAsset =
     url.pathname.includes("/vendor/mediapipe/") ||
@@ -59,7 +60,7 @@ self.addEventListener("fetch", (event) => {
   if (isImmutableAsset) {
     // Cache-first for heavy vendored MediaPipe binaries and icons
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.open(CACHE_NAME).then((cache) => cache.match(req)).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
           if (res && res.status === 200 && res.type === "basic") {
@@ -83,6 +84,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(req)))
   );
 });

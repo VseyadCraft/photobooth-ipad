@@ -136,6 +136,11 @@ window.addEventListener("orientationchange", updateStageCanvasSize);
 updateStageCanvasSize();
 
 function setStatus(text, done = false) {
+  // Do not let a camera/tracker update hide the failed-save warning.
+  if (state.captures.some((capture) => capture.unsaved)) {
+    text = "Снимок не сохранён. Открой его и скачай до закрытия страницы.";
+    done = false;
+  }
   statusTextEl.textContent = text;
   statusPillEl.classList.toggle("is-done", done);
 }
@@ -178,6 +183,7 @@ function renderFilmstrip() {
     btn.className = "thumb-item";
     btn.setAttribute("role", "listitem");
     btn.title = cap.type === "video" ? "Видео" : cap.type === "4up" ? "4 фото" : "Фото";
+    if (cap.unsaved) btn.title += " — не сохранено";
 
     const img = document.createElement("img");
     img.src = cap.thumbUrl;
@@ -231,6 +237,7 @@ function openPreviewModal(id) {
     previewImgEl.src = state.activePreviewUrl;
   }
 
+  if (cap.unsaved) previewTitleEl.textContent += " — не сохранено";
   previewModalEl.classList.remove("hidden");
 }
 
@@ -260,12 +267,20 @@ async function addSavedCapture(type, blob, mimeType, ext, thumbCanvas) {
     blob,
     thumbUrl: createThumbnailDataUrl(thumbCanvas),
   };
+  try {
+    await saveCapture(record);
+  } catch (err) {
+    record.unsaved = true;
+    console.warn("Capture could not be saved:", err);
+  }
   state.captures.push(record);
-  if (state.captures.length > 30) {
-    state.captures = state.captures.slice(-30);
+  // Don't evict an unsaved photo from the strip before it can be downloaded.
+  const oldestSaved = state.captures.filter((capture) => !capture.unsaved).slice(0, -30);
+  if (oldestSaved.length) {
+    state.captures = state.captures.filter((capture) => !oldestSaved.includes(capture));
   }
   renderFilmstrip();
-  await saveCapture(record);
+  if (record.unsaved) setStatus("");
 }
 
 async function handleShutter() {
@@ -468,8 +483,15 @@ btnDeleteCapture.addEventListener("click", async () => {
   const id = state.activePreviewId;
   if (!id) return;
   closePreviewModal();
+  const capture = state.captures.find((c) => c.id === id);
   state.captures = state.captures.filter((c) => c.id !== id);
   renderFilmstrip();
+  if (capture?.unsaved) {
+    if (!state.captures.some((c) => c.unsaved)) {
+      setStatus(tracker.ready ? "Готово" : "Трекинг лиц недоступен", tracker.ready);
+    }
+    return;
+  }
   await deleteCapture(id);
 });
 
